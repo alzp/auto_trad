@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>自动交易面板</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
+    .card { transition: all 0.3s ease; }
+    .card:hover { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+    .btn-primary { background-color: #3b82f6; transition: background-color 0.3s; }
+    .btn-primary:hover { background-color: #2563eb; }
+    .table-hover tr:hover { background-color: #f9fafb; }
+    @media (max-width: 768px) {
+      .grid-cols-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 p-4 md:p-6">
+  <header class="mb-8">
+    <h1 class="text-2xl md:text-3xl font-bold text-gray-800">自动交易系统</h1>
+    <p class="text-gray-600 mt-1">智能加密货币交易平台</p>
+  </header>
+
+  <h2 class="text-xl font-semibold text-gray-700 mb-4">账户概览</h2>
+  <div id="balanceChart" style="height:300px;" class="card bg-white rounded-lg shadow mb-6 p-4"></div>
+
+  <div class="card bg-white rounded-lg shadow mb-6 p-4">
+    <h3 class="text-lg font-medium text-gray-700 mb-3">市场行情（{{ market.symbol }}）</h3>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+      <div class="bg-blue-50 p-3 rounded-lg">
+        <div class="text-sm text-gray-500">最新价</div>
+        <div class="text-xl font-bold text-gray-900 mt-1">{{ market.current_price }} USDT</div>
+      </div>
+      <div class="bg-green-50 p-3 rounded-lg">
+        <div class="text-sm text-gray-500">24h 最高/最低</div>
+        <div class="text-lg font-medium text-gray-900 mt-1">{{ market.high24h }} / {{ market.low24h }}</div>
+      </div>
+      <div class="bg-purple-50 p-3 rounded-lg">
+        <div class="text-sm text-gray-500">24h 成交量</div>
+        <div class="text-lg font-medium text-gray-900 mt-1">{{ market.vol24h }} USDT</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div class="card bg-white rounded-lg shadow p-4">
+      <h3 class="text-lg font-medium text-gray-700 mb-3">策略列表</h3>
+      <form method="post" action="/create/" class="mb-4 flex flex-col md:flex-row gap-2 flex-wrap">
+        {% csrf_token %}
+        <input name="symbol" placeholder="交易对，如 BTC-USDT" required class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 flex-grow" />
+        <select name="strategy_type" class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="grid">网格</option>
+          <option value="trend">趋势</option>
+          <option value="range">区间</option>
+        </select>
+        <select name="risk_level" class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="conservative">保守</option>
+          <option value="balanced" selected>稳健</option>
+          <option value="aggressive">激进</option>
+        </select>
+        <input name="investment_amount" type="number" step="0.00000001" placeholder="投资金额 (USDT)" required class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 flex-grow" />
+        <select name="mode" class="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="simulation" selected>模拟盘</option>
+          <option value="live">实盘</option>
+        </select>
+        <button type="submit" class="btn-primary text-white px-4 py-2 rounded-md font-medium">新建策略</button>
+      </form>
+      <div class="overflow-x-auto">
+        <table class="min-w-full table-hover">
+          <thead>
+            <tr class="bg-gray-50">
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">ID</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">交易对</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">类型</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">风险</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">金额</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">模式</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in strategies %}
+            <tr class="hover:bg-gray-50 transition-colors">
+              <td class="px-4 py-3 border-b">{{ s.id }}</td>
+              <td class="px-4 py-3 border-b font-medium">{{ s.symbol }}</td>
+              <td class="px-4 py-3 border-b">{{ s.get_strategy_type_display }}</td>
+              <td class="px-4 py-3 border-b">{{ s.get_risk_level_display }}</td>
+              <td class="px-4 py-3 border-b">{{ s.investment_amount }}</td>
+              <td class="px-4 py-3 border-b">{{ s.get_mode_display }}</td>
+              <td class="px-4 py-3 border-b"><button onclick="execStrategy({{ s.id }})" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-sm transition-colors">执行</button></td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="7" class="px-4 py-3 text-center text-gray-500 border-b">暂无策略</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card bg-white rounded-lg shadow p-4">
+      <h3 class="text-lg font-medium text-gray-700 mb-3">最近交易</h3>
+      <div class="overflow-x-auto">
+        <table class="min-w-full table-hover">
+          <thead>
+            <tr class="bg-gray-50">
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">ID</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">交易对</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">方向</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">价格</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">数量</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider border-b">状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in trades %}
+            <tr class="hover:bg-gray-50 transition-colors">
+              <td class="px-4 py-3 border-b">{{ t.id }}</td>
+              <td class="px-4 py-3 border-b font-medium">{{ t.symbol }}</td>
+              <td class="px-4 py-3 border-b">
+                <span class="px-2 py-1 rounded-full text-xs font-medium {% if t.action == 'buy' %}bg-green-100 text-green-800{% else %}bg-red-100 text-red-800{% endif %}">
+                  {{ t.get_action_display }}
+                </span>
+              </td>
+              <td class="px-4 py-3 border-b">{{ t.price }}</td>
+              <td class="px-4 py-3 border-b">{{ t.quantity }}</td>
+              <td class="px-4 py-3 border-b">
+                <span class="px-2 py-1 rounded-full text-xs font-medium {% if t.status == 'filled' %}bg-blue-100 text-blue-800{% elif t.status == 'pending' %}bg-yellow-100 text-yellow-800{% elif t.status == 'failed' %}bg-red-100 text-red-800{% else %}bg-gray-100 text-gray-800{% endif %}">
+                  {{ t.get_status_display }}
+                </span>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="px-4 py-3 text-center text-gray-500 border-b">暂无交易</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 添加策略执行结果提示框 -->
+  <div id="toast" class="fixed bottom-4 right-4 bg-white rounded-lg shadow-lg p-4 max-w-xs transform translate-y-20 opacity-0 transition-all duration-300 hidden">
+    <div class="flex items-start">
+      <div id="toast-icon" class="flex-shrink-0 mt-0.5 mr-2"></div>
+      <div class="ml-3">
+        <h3 id="toast-title" class="text-sm font-medium text-gray-900"></h3>
+        <div id="toast-message" class="mt-1 text-sm text-gray-500"></div>
+      </div>
+      <button onclick="hideToast()" class="ml-auto flex-shrink-0 text-gray-400 hover:text-gray-500">
+        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+          <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // 初始化余额图表
+    const balances = {{ balances|safe }};
+    const el = document.getElementById('balanceChart');
+    const chart = echarts.init(el);
+    const categories = balances.map(b => `${b.currency}-${b.is_simulation ? '模拟' : '实盘'}`);
+    const values = balances.map(b => b.available);
+    chart.setOption({
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: {
+          type: 'shadow'
+        }
+      },
+      legend: {
+        data: ['可用余额']
+      },
+      xAxis: {
+        type: 'category',
+        data: categories,
+        axisLabel: {
+          interval: 0,
+          rotate: 30
+        }
+      },
+      yAxis: {
+        type: 'value',
+        name: 'USDT'
+      },
+      series: [{
+        name: '可用余额',
+        type: 'bar',
+        data: values,
+        itemStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: '#3b82f6' },
+            { offset: 1, color: '#93c5fd' }
+          ])
+        },
+        emphasis: {
+          itemStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#2563eb' },
+              { offset: 1, color: '#60a5fa' }
+            ])
+          }
+        }
+      }]
+    });
+
+    // 响应式调整图表大小
+    window.addEventListener('resize', function() {
+      chart.resize();
+    });
+
+    // 执行策略函数
+    async function execStrategy(id) {
+      // 显示加载状态
+      showToast('loading', '正在执行策略', '请稍候...');
+
+      try {
+        const resp = await fetch(`/execute/${id}/`, {
+          method: 'POST',
+          headers: {
+            'X-CSRFToken': getCookie('csrftoken')
+          }
+        });
+        const data = await resp.json();
+
+        // 显示成功状态
+        showToast('success', '执行成功', JSON.stringify(data));
+
+        // 刷新页面
+        setTimeout(() => {
+          location.reload();
+        }, 2000);
+      } catch (error) {
+        // 显示错误状态
+        showToast('error', '执行失败', error.message);
+      }
+    }
+
+    // 显示提示框
+    function showToast(type, title, message) {
+      const toast = document.getElementById('toast');
+      const toastIcon = document.getElementById('toast-icon');
+      const toastTitle = document.getElementById('toast-title');
+      const toastMessage = document.getElementById('toast-message');
+
+      // 设置图标
+      if (type === 'loading') {
+        toastIcon.innerHTML = '<svg class="animate-spin h-5 w-5 text-gray-500" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+      } else if (type === 'success') {
+        toastIcon.innerHTML = '<svg class="h-5 w-5 text-green-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>';
+      } else if (type === 'error') {
+        toastIcon.innerHTML = '<svg class="h-5 w-5 text-red-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>';
+      }
+
+      // 设置标题和消息
+      toastTitle.textContent = title;
+      toastMessage.textContent = message;
+
+      // 显示提示框
+      toast.classList.remove('hidden', 'translate-y-20', 'opacity-0');
+      toast.classList.add('translate-y-0', 'opacity-100');
+
+      // 如果不是加载状态，3秒后自动隐藏
+      if (type !== 'loading') {
+        setTimeout(hideToast, 5000);
+      }
+    }
+
+    // 隐藏提示框
+    function hideToast() {
+      const toast = document.getElementById('toast');
+      toast.classList.remove('translate-y-0', 'opacity-100');
+      toast.classList.add('translate-y-20', 'opacity-0');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 300);
+    }
+
+    // 获取Cookie函数
+    function getCookie(name) {
+      let cookieValue = null;
+      if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+          const cookie = cookies[i].trim();
+          if (cookie.substring(0, name.length + 1) === (name + '=')) {
+            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+            break;
+          }
+        }
+      }
+      return cookieValue;
+    }
+
+    // 初始化WebSocket连接获取实时数据
+    function initWebSocket() {
+      const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${wsProtocol}//${window.location.host}/ws/dashboard/`;
+      const socket = new WebSocket(wsUrl);
+
+      socket.onopen = function() {
+        console.log('WebSocket连接已建立');
+      };
+
+      socket.onmessage = function(event) {
+        try {
+          const data = JSON.parse(event.data);
+          // 处理实时数据更新
+          if (data.type === 'balance_update') {
+            // 这里可以更新余额图表
+            console.log('余额更新:', data);
+          } else if (data.type === 'trade_update') {
+            // 这里可以更新交易列表
+            console.log('交易更新:', data);
+          } else if (data.type === 'market_update') {
+            // 这里可以更新市场行情
+            console.log('市场更新:', data);
+          }
+        } catch (error) {
+          console.error('WebSocket消息解析错误:', error);
+        }
+      };
+
+      socket.onclose = function() {
+        console.log('WebSocket连接已关闭');
+        // 重连机制
+        setTimeout(initWebSocket, 3000);
+      };
+
+      socket.onerror = function(error) {
+        console.error('WebSocket错误:', error);
+      };
+    }
+
+    // 页面加载完成后初始化WebSocket
+    document.addEventListener('DOMContentLoaded', function() {
+      initWebSocket();
+    });
+  </script>
+</body>
+</html>
+
+
